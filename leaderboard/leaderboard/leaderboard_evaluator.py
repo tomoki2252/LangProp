@@ -223,6 +223,17 @@ class LeaderboardEvaluator(object):
             raise Exception("The CARLA server uses the wrong map!"
                             "This scenario requires to use map {}".format(town))
 
+        # CARLA 0.9.16: 交通の管理の部品(Traffic Manager)は、load_world の後も、作られた時の町の車線のまま動く(確かめた事実)。
+        # 町が変わると、周りの車が前の町の車線どおりに走って、数秒で道の外へ出ていく(Town02 で 100 台中 54 台)。
+        # CARLA の側には、町が変わったら作り直す処理(Episode::OnEpisodeChanged → TrafficManager::Reset)があるが、0.9.16 では働かない
+        # (1 つのプロセスで Town02 で作り、Town01 → Town02 → Town06 と読むと、Town02 の時だけ崩れない = 作られた時の町のまま)。
+        # → 町を読んだ後(上で新しい町の地図を取った後)に、止めて作り直す。
+        # 渡し済みの self.traffic_manager の Python の物(手本など)は、ポート番号で新しい本体につながるので、そのまま使える。
+        self.traffic_manager.shut_down()
+        self.traffic_manager = self.client.get_trafficmanager(int(args.trafficManagerPort))
+        self.traffic_manager.set_synchronous_mode(True)
+        self.traffic_manager.set_random_device_seed(int(args.trafficManagerSeed))
+
     def _register_statistics(self, config, checkpoint, entry_status, crash_message=""):
         """
         Computes and saved the simulation statistics
