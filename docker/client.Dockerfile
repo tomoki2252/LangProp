@@ -4,10 +4,15 @@
 # 作り方(リポジトリの最上位で):
 #   docker build -t langprop-client:carla0916 -f docker/client.Dockerfile docker
 # 使い方(例 = 試験の経路で、学習済みのコードを評価。-t は要る = 経路ごとの「止めるなら Enter」の待ちが端末を求める):
-#   docker run --rm -t --net=host -e PORT=2000 -e POLICY_CKPT=/work/LangProp/checkpoints/<名前>/predict_speed_and_steering \
+#   docker run --rm -t --net=host --user "$(id -u):$(id -g)" -e HOME=/tmp -e WANDB_MODE=disabled \
+#     -e PORT=2000 -e POLICY_CKPT=/work/LangProp/checkpoints/<名前>/predict_speed_and_steering \
 #     -v $PWD:/work/LangProp -w /work/LangProp langprop-client:carla0916 \
 #     bash -c ". ./scripts/set_testing.sh && bash scripts/data_collect/lmdrive_eval.sh"
-#   (carla/916 は、この image の中の /opt/carla を指すリンク。無ければ作る: ln -sfn /opt/carla carla/916)
+#   - carla/916 は、この image の中の /opt/carla を指すリンク。無ければ作る: ln -sfn /opt/carla carla/916
+#   - --user と HOME: 結果(data/)とキャッシュ(birdview_v2_cache/)を、root ではなく自分の持ち物で書く
+#   - WANDB_MODE=disabled: src/langprop/module.py が wandb.init() を呼ぶ。ログインしていないと、端末で入力を待って止まる
+#     (W&B に記録したいときは、これを外して WANDB_API_KEY を渡す)
+#   - 経路を 1 本だけ走らせる = -e JUST_ONE=true
 FROM carlasim/carla:0.9.16 AS carla
 
 FROM python:3.10-slim
