@@ -1,0 +1,36 @@
+# LangProp の運転の部品(評価・手本でのデータ集め・学習)を CARLA 0.9.16 で動かすための依存(Python 3.10)。
+# 2026-12-15 に、この版の組で、評価と手本の運転が CARLA 0.9.16 の上で最後まで動くことを確かめた。
+# torch は CPU 版(枠組みが DataLoader を読むためだけ): pip install --extra-index-url https://download.pytorch.org/whl/cpu -r <このファイル>
+# carla-birdeye-view==1.1.1 は、ここに入れない(配布物が numpy 1.18・opencv 4.2 を固定で求める)→ pip install --no-deps で別に入れる
+carla==0.9.16
+# src/data_agent/data_io.py が np.object を使う(numpy 1.24 で無くなった)
+numpy==1.23.5
+# carla-birdeye-view 1.1.1 が `cv2.cv2` を読む(opencv 4.6 以降には無い)
+opencv-python-headless==4.5.5.64
+# 鳥瞰図のキャッシュのファイル名に、0.9.16 の地図の名前の '/'(Carla/Maps/Town01)が入る → 途中のフォルダを作る版が要る
+filelock==4.1.0
+py-trees==0.8.3
+networkx==3.4.2
+shapely==2.1.2
+psutil==7.2.2
+xmlschema==4.3.2
+ephem==4.2.1
+six==1.17.0
+dictor==0.1.12
+requests==2.34.2
+tabulate==0.10.0
+pillow==12.3.0
+pyyaml==6.0.5
+matplotlib==3.10.9
+einops==0.8.2
+tqdm==4.70.1
+wandb==0.31.3
+openai==0.28.0
+timeout-decorator==0.5.0
+python-dotenv==1.2.4
+inputimeout==1.0.4
+typing-extensions==4.16.0
+importlib-metadata==9.0.1
+torch==2.5.1+cpu
+# leaderboard が pkg_resources を読む(setuptools 81 で無くなる)
+setuptools==80.10.2

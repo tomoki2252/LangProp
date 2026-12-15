@@ -3,6 +3,10 @@ export ROOT=$(dirname "$(realpath -s "$BASH_SOURCE")")
 export SCENARIO_RUNNER_ROOT=${ROOT}/scenario_runner
 export LEADERBOARD_ROOT=${ROOT}/leaderboard
 
+# CARLA 0.9.16(このフォークの既定。set_path.sh が使う)。Python の carla は pip の carla==0.9.16(Python 3.10〜3.12)。
+# ここに要るのは、CARLA に付属の運転の部品 PythonAPI/carla/agents だけ(docker/client.Dockerfile では /opt/carla へのリンクにする)
+export CARLA916_ROOT=${ROOT}/carla/916
+
 export CARLA910_ROOT=${ROOT}/carla/910
 export CARLA910_EGG_PATH=${CARLA910_ROOT}/PythonAPI/carla/dist/carla-0.9.10-py3.7-linux-x86_64.egg
 

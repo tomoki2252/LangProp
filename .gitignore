@@ -166,3 +166,5 @@ carla
 results
 data
 **/.tmp
+# 鳥瞰図の部品(carla-birdeye-view)のキャッシュ(町ごとに数十 MB)
+birdview_v2_cache/

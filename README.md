@@ -8,6 +8,24 @@
 - [ICLR 2024 Workshop on Large Language Model (LLM) Agents](https://openreview.net/pdf?id=JQJJ9PkdYC)
 - [arXiv](https://arxiv.org/abs/2401.10314)
 
+## このフォークについて(CARLA 0.9.16 版)
+
+元のリポジトリ(shuishida/LangProp の `5ae6a51` = CARLA 0.9.10.1・Python 3.7)を、CARLA 0.9.16(Python 3.10)で動くようにしたもの。論文の数の再現ではなく、新しい CARLA の上で、この手法の走りを見るための版。
+
+変えたこと:
+- `leaderboard`・`scenario_runner` を、サブモジュールから普通のフォルダに取り込み(元の版 = `8956c4e`・`95366ad`。どちらも MIT ライセンス)、0.9.16 で動くように 7 ファイルを直した(中身と理由 = そのコミットの説明)。LangProp 本体(`src/`)は変えていない
+- `set_path.sh`・`settings.sh`: Python の道筋を、CARLA 0.9.16 に付属の運転の部品(`carla/916/PythonAPI/carla`)に向けた。carla の本体は pip の `carla==0.9.16`
+- `docker/`: 動かす側の image(`client.Dockerfile`。Python 3.10・依存の版 = `requirements_carla0916.txt`)と、追加の地図(Town06 など)を足した CARLA のサーバーの image(`carla.Dockerfile`)
+
+動かし方(Docker):
+1. CARLA のサーバー = `docker/carla.Dockerfile` の起動の例。`-carla-secondary-port` を付ける(0.9.16 のサーバーは既定で「接続のポート + 2」を使い、LangProp の交通の管理の部品とぶつかるため)
+2. 動かす側 = `docker/client.Dockerfile` の使い方の例。中では、元の手順(`. ./scripts/set_testing.sh && bash scripts/data_collect/lmdrive_eval.sh` など)をそのまま使う
+
+0.9.10 との違いで、走りに効くもの:
+- 町の見た目と、周りの車の種類が変わった(27 → 41 種類。大型トラック・バス・消防車などが混ざる)。周りの車が道をふさいで動かなくなり、経路を最後まで走れないことがある
+- 表示用の上から見た図(意味の色分け)の色が元と違う(0.9.14 で番号の振り方が変わったため。走りには関係しない)
+- `setup.sh` の CARLA の取得(0.9.10.1)は使わない
+
 ## About
 LangProp is a framework for generating code using ChatGPT, and evaluate the code performance against a dataset of expected 
 outputs in a supervised/reinforcement learning setting. Usually, ChatGPT generates code which is sensible but fails for some edge cases, and then you need to go back and prompt ChatGPT again with the error.
