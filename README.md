@@ -18,6 +18,8 @@
 - `docker/`: 動かす側の image(`client.Dockerfile`。Python 3.10・依存の版 = `requirements_carla0916.txt`。Anthropic の SDK も入る)と、追加の地図(Town06 など)を足した CARLA のサーバーの image(`carla.Dockerfile`)
 - LLM に Claude(Anthropic の API)を使えるようにした(2026-12-16。`src/langprop/lm_api_anthropic.py`)。`.env` か環境変数で `LLM_PROVIDER=anthropic`・`ANTHROPIC_API_KEY`・`ANTHROPIC_MODEL`(例 `claude-opus-5-5`・`claude-haiku-5-5`)・`ANTHROPIC_EFFORT`(思考の深さ。既定 `medium`)を渡す。1 つの依頼に返事 2 個 = 同じ依頼を同時に 2 回送る。呼び出しごとのトークン数と時間を `<SAVE_PATH>/llm_usage.jsonl` に残す。設定の全部 = そのファイルの先頭。OpenAI の経路はそのまま
 - 試し用: `LANGPROP_STOP_AFTER_UPDATES`(定期の学習ステップを決めた回数だけ回したら止める。`src/lmdrive/lm_agent.py`)・`LLM_MAX_CALLS`(LLM を呼ぶ回数の上限)。検証の点と、検証にかかった時間を画面にも出す
+- 1 回の更新(点の高いコード 2 つへの問い合わせ)と最初のコード作りの問い合わせを、同時に送る(2026-12-16。`src/langprop/module.py`。作られるコードと順番は元と同じで、待ちだけが縮む。`LANGPROP_PARALLEL_QUERIES=0` で元の 1 つずつに戻る)
+- 学習の止め方: `LLM_MAX_COST_USD`(LLM の費用の上限。ドル。呼び出しの記録から数えるので、動かし直しても続きから数える)・`LANGPROP_STOP_AT`(この時刻を過ぎた最初の定期の更新の前に止める。例 `2026-12-16T21:00:00+09:00`)
 
 動かし方(Docker):
 1. CARLA のサーバー = `docker/carla.Dockerfile` の起動の例。`-carla-secondary-port` を付ける(0.9.16 のサーバーは既定で「接続のポート + 2」を使い、LangProp の交通の管理の部品とぶつかるため)

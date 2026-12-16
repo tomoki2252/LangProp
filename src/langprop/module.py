@@ -3,6 +3,7 @@ import json
 import os.path
 import random
 import traceback
+from concurrent.futures import ThreadPoolExecutor
 from copy import deepcopy
 from datetime import datetime
 from pathlib import Path
@@ -18,6 +19,18 @@ from langprop.record import ScriptRecord, RecordTracker
 
 
 np.seterr(all="raise")
+
+# LANGPROP_PARALLEL_QUERIES=0 sends the queries of one setup / update one after another, as in the original code.
+# Otherwise (default) they are sent at the same time. The results are the same; only the waiting time changes.
+PARALLEL_QUERIES = os.environ.get("LANGPROP_PARALLEL_QUERIES", "1") != "0"
+
+
+def call_lang_api_concurrently(lang_api, prompts):
+    """Return [lang_api(prompt) for prompt in prompts], sending the queries at the same time (order kept)."""
+    if not PARALLEL_QUERIES or len(prompts) <= 1:
+        return [lang_api(prompt) for prompt in prompts]
+    with ThreadPoolExecutor(max_workers=len(prompts)) as pool:
+        return list(pool.map(lang_api, prompts))
 
 
 def recursively_import_templates(path):
@@ -204,8 +217,8 @@ class LPModule:
         else:
             self.setup_prompt = prompt = parse_template(self.setup_template, args=func_args, kwargs=func_kwargs, label=label,
                                                         function_name=self.name, modules=self.run_config.modules)
-            for i in range(self.run_config.n_top_choices):
-                responses = self.run_config.lang_api(prompt)
+            responses_list = call_lang_api_concurrently(self.run_config.lang_api, [prompt] * self.run_config.n_top_choices)
+            for i, responses in enumerate(responses_list):
                 self.log_prompt(prompt, responses, f"0_setup_{self.name}_{i}")
                 self.script_records += [self.parse_response(res) for res in responses]
         print(f"Completed setup for {self.name}")
@@ -228,9 +241,18 @@ class LPModule:
                 self.sort_records()
                 self.script_records = self.script_records[:self.run_config.max_keep]
             top_choices = self.script_records[:self.run_config.n_top_choices]
+            # Build every prompt first (in the original order, so the random choice of the worst case is unchanged),
+            # then send the queries at the same time: each query depends only on its own record and tracker.
+            pending = []
             for i, record in enumerate(top_choices):
                 self.log(record, step)
-                new_records += self.update_single(record.trackers[tracker_mode], f"{tag}_{i}")
+                tracker = record.trackers[tracker_mode]
+                if tracker.count:
+                    pending.append((tracker, f"{tag}_{i}", self.get_update_prompt(tracker)))
+            responses_list = call_lang_api_concurrently(self.run_config.lang_api, [prompt for _, _, prompt in pending])
+            for (tracker, single_tag, prompt), responses in zip(pending, responses_list):
+                self.log_prompt(prompt, responses, f"{single_tag}_{self.name}")
+                new_records += [self.parse_response(res, tracker.record) for res in responses]
         return new_records
 
     def post_update(self, new_records, tag, step):

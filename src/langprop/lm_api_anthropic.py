@@ -10,6 +10,9 @@ Settings (environment variable first, then .env):
   LLM_USAGE_LOG         JSONL file that gets one line per API call: tokens, latency, stop reason
                         (default: $SAVE_PATH/llm_usage.jsonl, or ./llm_usage.jsonl)
   LLM_MAX_CALLS         stop the process once this many API calls were made (a cost cap for trial runs; default: none)
+  LLM_MAX_COST_USD      stop the process before the next API call once the calls logged in LLM_USAGE_LOG cost this many
+                        US dollars (default: none). Calls already in the log count too, so a resumed run keeps its budget.
+                        The calls of one update start together, so the total can pass the cap by up to one update.
 
 The API returns one response per request, so LangProp's n responses per query are n concurrent requests.
 A response cut off by max_tokens or declined (stop_reason "refusal") is returned as it is (possibly without code),
@@ -30,6 +33,23 @@ import anthropic
 _client = None
 _lock = threading.Lock()
 _n_calls = 0
+_spent_usd = None  # read from the usage log at the first call
+
+# US dollars per million tokens (input, output): https://platform.claude.com/docs/en/about-claude/pricing (2026-12-16)
+PRICES = {
+    "claude-opus-5-5": (4.00, 20.00),
+    "claude-haiku-5-5": (0.10, 0.50),  # prompts up to 100K tokens
+}
+HAIKU_5_5_LONG_PROMPT = (0.50, 2.50)  # Claude Haiku 5.5 prompts over 100K tokens
+
+
+def cost_usd(model, input_tokens, output_tokens):
+    if model not in PRICES:
+        return None
+    price_in, price_out = PRICES[model]
+    if model == "claude-haiku-5-5" and input_tokens > 100_000:
+        price_in, price_out = HAIKU_5_5_LONG_PROMPT
+    return (input_tokens * price_in + output_tokens * price_out) / 1e6
 
 
 def _setting(config, name, default=None):
@@ -50,12 +70,39 @@ def _split_system(messages):
     return system, turns
 
 
+def _usage_log_path(config):
+    return _setting(config, "LLM_USAGE_LOG") or os.path.join(os.environ.get("SAVE_PATH", "."), "llm_usage.jsonl")
+
+
+def _logged_cost(path):
+    total = 0.0
+    if os.path.exists(path):
+        with open(path) as f:
+            for line in f:
+                if line.strip():
+                    r = json.loads(line)
+                    cost = r.get("cost_usd")
+                    if cost is None:
+                        cost = cost_usd(r.get("model"), r.get("input_tokens", 0), r.get("output_tokens", 0)) or 0.0
+                    total += cost
+    return total
+
+
 def _count_call(config):
-    global _n_calls
+    global _n_calls, _spent_usd
     max_calls = _setting(config, "LLM_MAX_CALLS")
+    max_cost = _setting(config, "LLM_MAX_COST_USD")
     with _lock:
         if max_calls and _n_calls >= int(max_calls):
             print(f"LLM_MAX_CALLS={max_calls} reached. Stopping the run. Current time: {datetime.now()}", flush=True)
+            sys.stdout.flush()
+            os._exit(3)
+        if _spent_usd is None:
+            _spent_usd = _logged_cost(_usage_log_path(config))
+            print(f"LLM spending so far (from {_usage_log_path(config)}): {_spent_usd:.4f} USD", flush=True)
+        if max_cost and _spent_usd >= float(max_cost):
+            print(f"LLM_MAX_COST_USD={max_cost} reached (spent {_spent_usd:.4f} USD). Stopping the run. "
+                  f"Current time: {datetime.now()}", flush=True)
             sys.stdout.flush()
             os._exit(3)
         _n_calls += 1
@@ -63,8 +110,12 @@ def _count_call(config):
 
 
 def _log_usage(config, record):
-    path = _setting(config, "LLM_USAGE_LOG") or os.path.join(os.environ.get("SAVE_PATH", "."), "llm_usage.jsonl")
+    global _spent_usd
+    path = _usage_log_path(config)
     with _lock:
+        cost = record.get("cost_usd") or 0.0
+        _spent_usd = (_spent_usd or 0.0) + cost
+        record["spent_usd_total"] = round(_spent_usd, 6)
         with open(path, "a") as f:
             f.write(json.dumps(record) + "\n")
 
@@ -108,6 +159,7 @@ def _call_once(config, system, turns, prompt_sha1, prompt_chars, index, n):
         "refusal_category": getattr(getattr(message, "stop_details", None), "category", None),
         "input_tokens": usage.input_tokens,
         "output_tokens": usage.output_tokens,
+        "cost_usd": cost_usd(model, usage.input_tokens, usage.output_tokens),
         "cache_creation_input_tokens": getattr(usage, "cache_creation_input_tokens", None),
         "cache_read_input_tokens": getattr(usage, "cache_read_input_tokens", None),
         "prompt_chars": prompt_chars,

@@ -1,7 +1,7 @@
 import os
 import time
 import traceback
-from datetime import datetime
+from datetime import datetime, timezone
 from pathlib import Path
 from typing import Dict, List, OrderedDict
 
@@ -26,6 +26,11 @@ IGNORE_INFRACTIONS = os.environ.get("IGNORE_INFRACTIONS", False)
 POLICY_CKPT = Path(os.environ["POLICY_CKPT"]) if "POLICY_CKPT" in os.environ else None
 # For short trial runs: stop the process after this many regular batch updates (default 0 = never)
 STOP_AFTER_UPDATES = int(os.environ.get("LANGPROP_STOP_AFTER_UPDATES") or 0)
+# Stop the process at the first regular update point at or after this time, before that update
+# (ISO 8601 with the time zone, e.g. 2026-12-16T21:00:00+09:00). The codes saved at the last update are kept.
+STOP_AT = datetime.fromisoformat(os.environ["LANGPROP_STOP_AT"]) if os.environ.get("LANGPROP_STOP_AT") else None
+if STOP_AT is not None and STOP_AT.tzinfo is None:
+    raise ValueError("LANGPROP_STOP_AT needs a time zone, e.g. 2026-12-16T21:00:00+09:00")
 
 
 def get_entry_point():
@@ -172,6 +177,10 @@ class LangPropBrain(AgentBrain):
                 self.update_upon_exception(step, infractious_buffer_items)
 
         if step % (self.config["save_freq"] * self.batch_update_freq) == 0:
+            if STOP_AT is not None and datetime.now(timezone.utc) >= STOP_AT:
+                print(f"LANGPROP_STOP_AT={STOP_AT.isoformat()} reached at step {step}. "
+                      f"Stopping the run before this update. Current time: {datetime.now()}", flush=True)
+                os._exit(0)
             if not infractious_buffer_items:
                 self.train_on_buffer(step)
             self.val(step)
