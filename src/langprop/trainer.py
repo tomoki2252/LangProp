@@ -115,6 +115,7 @@ class LPTrainer:
             score, _ = self.forward(func_args, func_kwargs, label, metric=metric)
             scores.append(score)
         avg_score = np.mean(scores)
+        print(f"val_score at step {step}: {avg_score:.4f}")
         wandb.log({f"val_score": avg_score, "step": step})
 
     def fit(self, train_dataloader: DataLoader, val_dataloader: Optional[DataLoader] = None, epochs=1, tracker_mode: str = "main"):

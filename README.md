@@ -13,9 +13,11 @@
 元のリポジトリ(shuishida/LangProp の `5ae6a51` = CARLA 0.9.10.1・Python 3.7)を、CARLA 0.9.16(Python 3.10)で動くようにしたもの。論文の数の再現ではなく、新しい CARLA の上で、この手法の走りを見るための版。
 
 変えたこと:
-- `leaderboard`・`scenario_runner` を、サブモジュールから普通のフォルダに取り込み(元の版 = `8956c4e`・`95366ad`。どちらも MIT ライセンス)、0.9.16 で動くように 7 ファイルを直した(中身と理由 = そのコミットの説明)。LangProp 本体(`src/`)は変えていない
+- `leaderboard`・`scenario_runner` を、サブモジュールから普通のフォルダに取り込み(元の版 = `8956c4e`・`95366ad`。どちらも MIT ライセンス)、0.9.16 で動くように 7 ファイルを直した(中身と理由 = そのコミットの説明)。LangProp 本体(`src/`)は、この直しでは変えていない
 - `set_path.sh`・`settings.sh`: Python の道筋を、CARLA 0.9.16 に付属の運転の部品(`carla/916/PythonAPI/carla`)に向けた。carla の本体は pip の `carla==0.9.16`
-- `docker/`: 動かす側の image(`client.Dockerfile`。Python 3.10・依存の版 = `requirements_carla0916.txt`)と、追加の地図(Town06 など)を足した CARLA のサーバーの image(`carla.Dockerfile`)
+- `docker/`: 動かす側の image(`client.Dockerfile`。Python 3.10・依存の版 = `requirements_carla0916.txt`。Anthropic の SDK も入る)と、追加の地図(Town06 など)を足した CARLA のサーバーの image(`carla.Dockerfile`)
+- LLM に Claude(Anthropic の API)を使えるようにした(2026-12-16。`src/langprop/lm_api_anthropic.py`)。`.env` か環境変数で `LLM_PROVIDER=anthropic`・`ANTHROPIC_API_KEY`・`ANTHROPIC_MODEL`(例 `claude-opus-5-5`・`claude-haiku-5-5`)・`ANTHROPIC_EFFORT`(思考の深さ。既定 `medium`)を渡す。1 つの依頼に返事 2 個 = 同じ依頼を同時に 2 回送る。呼び出しごとのトークン数と時間を `<SAVE_PATH>/llm_usage.jsonl` に残す。設定の全部 = そのファイルの先頭。OpenAI の経路はそのまま
+- 試し用: `LANGPROP_STOP_AFTER_UPDATES`(定期の学習ステップを決めた回数だけ回したら止める。`src/lmdrive/lm_agent.py`)・`LLM_MAX_CALLS`(LLM を呼ぶ回数の上限)。検証の点と、検証にかかった時間を画面にも出す
 
 動かし方(Docker):
 1. CARLA のサーバー = `docker/carla.Dockerfile` の起動の例。`-carla-secondary-port` を付ける(0.9.16 のサーバーは既定で「接続のポート + 2」を使い、LangProp の交通の管理の部品とぶつかるため)

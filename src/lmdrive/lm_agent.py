@@ -1,4 +1,5 @@
 import os
+import time
 import traceback
 from datetime import datetime
 from pathlib import Path
@@ -23,6 +24,8 @@ SAVE_PATH = Path(os.environ["SAVE_PATH"])
 ONLINE_ONLY = os.environ.get("ONLINE_ONLY", False)
 IGNORE_INFRACTIONS = os.environ.get("IGNORE_INFRACTIONS", False)
 POLICY_CKPT = Path(os.environ["POLICY_CKPT"]) if "POLICY_CKPT" in os.environ else None
+# For short trial runs: stop the process after this many regular batch updates (default 0 = never)
+STOP_AFTER_UPDATES = int(os.environ.get("LANGPROP_STOP_AFTER_UPDATES") or 0)
 
 
 def get_entry_point():
@@ -87,6 +90,7 @@ class LangPropBrain(AgentBrain):
         print("Replay buffer size: ", len(self.replay_buffer))
 
         self.prev_output = None
+        self.n_batch_updates = 0
 
     def reset(self, agent):
         self._turn_controller.reset()
@@ -108,6 +112,7 @@ class LangPropBrain(AgentBrain):
         if batch:
             time_info = self.trainer.fit_batch(batch, tag, step)
             print(time_info)
+            self.n_batch_updates += 1
         else:
             print("Batch is empty. Skipping training on buffer.")
 
@@ -126,8 +131,10 @@ class LangPropBrain(AgentBrain):
         print(time_info)
 
     def val(self, step):
+        val_time_start = time.time()
         sampled_val_data = list(np.random.choice(self.val_dataset, self.val_batch_size))
         self.trainer.val_batch(sampled_val_data, step)
+        print(f"Validation at step {step} took {time.time() - val_time_start:.1f} s. Current time: {datetime.now()}")
 
     def exec_policy_until_success(self, tick_data, step: int, attempts: int = 0):
         inputs, label = preprocess_data(tick_data)
@@ -168,6 +175,10 @@ class LangPropBrain(AgentBrain):
             if not infractious_buffer_items:
                 self.train_on_buffer(step)
             self.val(step)
+            if STOP_AFTER_UPDATES and self.n_batch_updates >= STOP_AFTER_UPDATES:
+                print(f"LANGPROP_STOP_AFTER_UPDATES={STOP_AFTER_UPDATES} reached at step {step}. "
+                      f"Stopping the run. Current time: {datetime.now()}", flush=True)
+                os._exit(0)
 
         self.prev_output = output = self.exec_policy_until_success(tick_data, step)
 

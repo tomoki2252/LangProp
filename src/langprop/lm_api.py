@@ -1,3 +1,4 @@
+import os
 import sys
 import time
 import traceback
@@ -13,6 +14,10 @@ from typing_extensions import TypedDict
 from langprop.prompt import parse_template
 
 config = dotenv_values(".env")
+
+# LLM_PROVIDER=anthropic (environment variable or .env) sends the queries to Claude: see lm_api_anthropic.py.
+# Otherwise the queries go to the OpenAI API as before.
+LLM_PROVIDER = os.environ.get("LLM_PROVIDER") or config.get("LLM_PROVIDER") or "openai"
 
 
 class Role:
@@ -32,7 +37,8 @@ def init_openai():
 
 
 api_initialized = False
-init_openai()
+if LLM_PROVIDER != "anthropic":
+    init_openai()
 
 
 class LMQuery(TypedDict):
@@ -81,6 +87,9 @@ class LangAPI:
         self.wait_api_call = 0
 
     def call_llm(self, query):
+        if LLM_PROVIDER == "anthropic":
+            from langprop.lm_api_anthropic import call_claude
+            return call_claude(query, n=self.n_responses, config=config)
         return call_chatgpt(query, n=self.n_responses)
 
     def __call__(self, query: Union[List[LMQuery], str], n_tries: Optional[int] = None) -> List[str]:

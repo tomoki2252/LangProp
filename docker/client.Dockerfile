@@ -23,3 +23,6 @@ RUN apt-get update && apt-get install -y --no-install-recommends libglib2.0-0 &&
 COPY requirements_carla0916.txt /tmp/requirements_carla0916.txt
 RUN pip install --no-cache-dir --extra-index-url https://download.pytorch.org/whl/cpu -r /tmp/requirements_carla0916.txt \
  && pip install --no-cache-dir --no-deps carla-birdeye-view==1.1.1
+# Claude(Anthropic の API)で学習するための公式の SDK(2026-12-16。src/langprop/lm_api_anthropic.py が使う)。
+# 上の層を作り直さずに済むよう、別の層にする
+RUN pip install --no-cache-dir "anthropic==2.21.0"
